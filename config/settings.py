@@ -28,8 +28,6 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or ("django-insecure-local-deve
 if not SECRET_KEY:
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY when DJANGO_DEBUG is off.")
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", ["localhost", "127.0.0.1", "[::1]"])
-if render_host := os.environ.get("RENDER_EXTERNAL_HOSTNAME"):  # set by Render, where render.yaml puts the site
-    ALLOWED_HOSTS.append(render_host)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
