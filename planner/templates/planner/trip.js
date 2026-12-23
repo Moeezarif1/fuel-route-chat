@@ -33,8 +33,8 @@
     L.polyline(points, { color: "#fff", weight: 9 }).addTo(drawn);
     const road = L.polyline(points, { color: "#1f4fa3", weight: 5 }).addTo(drawn).getElement();
     if (!calm) {
-      const length = road.getTotalLength();
-      road.animate([{ strokeDasharray: length, strokeDashoffset: length }, { strokeDasharray: length, strokeDashoffset: 0 }],
+      road.setAttribute("pathLength", 1); // the map zooms while the line is drawn, so its length in pixels changes
+      road.animate([{ strokeDasharray: 1, strokeDashoffset: 1 }, { strokeDasharray: 1, strokeDashoffset: 0 }],
                    { duration: 900, easing: "ease-in-out" });
     }
   }
