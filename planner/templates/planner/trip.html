@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if plan %}{{ plan.result.start.label }} to {{ plan.result.finish.label }}: fuel stops{% else %}Where should I fuel?{% endif %}</title>
+  <meta name="description" content="Ask for a truck trip across the USA and see the cheapest fuel stops on a map.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23006b4f'/%3E%3Crect x='3' y='3' width='26' height='26' rx='4' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M16 24V9m-6 6 6-6 6 6' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/overpass@5.3.1/index.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://cdn.jsdelivr.net/npm/@tensorpass/aiconnect-elements@0.1.26/dist/aiconnect-elements.js"{% if site_key %}
+          data-site-key="{{ site_key }}"{% endif %} defer></script>
+  <style>
+    /* Overpass is drawn from the letters of US highway signs. The stops are set like a mileage sign: the town on
+       the left, its mile on the right. */
+    :root {
+      --sign: #006b4f; --paint: #fff; --asphalt: #1e2528; --worn: #56636a; --lane: #f5c400; --route: #1f4fa3;
+      --aic-font: "Overpass Variable", system-ui, sans-serif;
+      --aic-accent: var(--sign); --aic-ink: var(--asphalt); --aic-muted: var(--worn); --aic-focus: var(--route);
+      --aic-radius: 0px; --aic-border: transparent; --aic-inline-height: 100%;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { font: 16px/1.45 var(--aic-font); color: var(--asphalt); background: #fff; }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 430px; height: 100dvh; }
+    :focus-visible { outline: 3px solid var(--lane); outline-offset: 2px; }
+
+    /* The chat comes first in the page, so it is first on a phone and for the keyboard, and stands on the right. */
+    .ask { grid-area: 1 / 2; display: flex; flex-direction: column; min-height: 0; padding: 24px 0 14px; }
+    .ask > :not(aiconnect-chat) { margin-inline: 24px; }
+    h1 { margin-block: 0 6px; font-size: 32px; line-height: 1.1; font-weight: 800; letter-spacing: -.01em; }
+    .lead { margin-block: 0 14px; color: var(--worn); text-wrap: pretty; }
+    aiconnect-chat { flex: 1; min-height: 0; border-block: 1px solid #dfe4e6; }
+    aiconnect-chat p { margin: 24px; }
+    .small { margin-block: 12px 0; font-size: 13px; color: var(--worn); }
+    .small a { color: inherit; }
+
+    .trip { grid-area: 1 / 1; position: relative; min-height: 0; }
+    #map { position: absolute; inset: 0; background: #e4e9ea; font: 12px/1.4 var(--aic-font); }
+    .leaflet-popup-content { font-size: 15px; }
+    .leaflet-tile-pane { filter: saturate(.35) brightness(1.04); }
+
+    .sign { position: absolute; z-index: 500; top: 20px; left: 20px; width: 370px; max-height: calc(100% - 40px);
+            display: flex; padding: 9px; border-radius: 16px; color: var(--paint); background: var(--sign);
+            box-shadow: inset 0 0 0 5px var(--sign), inset 0 0 0 8px var(--paint), 0 6px 20px rgb(20 40 35 / .28); }
+    .sign[hidden] { display: none; }
+    .face { overflow-y: auto; width: 100%; padding: 13px 14px 14px; }
+    .line { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+    .line > :last-child { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+    .headline { font-size: 25px; line-height: 1.15; font-weight: 700; }
+    h2 { margin: 0; font: inherit; }
+    .face p { margin: 3px 0 0; }
+    ol { list-style: none; margin: 12px 0; padding: 0; border-block: 2px solid var(--paint); }
+    ol:empty { display: none; }
+    li button { display: grid; grid-template-columns: 26px 1fr; gap: 10px; width: 100%; padding: 9px 0; border: 0;
+                font: inherit; text-align: left; color: inherit; background: none; cursor: pointer; }
+    li + li { border-top: 1px solid rgb(255 255 255 / .35); }
+    li button:hover .town { text-decoration: underline; text-underline-offset: 3px; }
+    .town { font-size: 18px; line-height: 1.25; font-weight: 700; }
+    .detail { font-size: 14px; line-height: 1.35; }
+    .total { font-size: 18px; font-weight: 700; }
+    details { margin-top: 10px; font-size: 14px; }
+    summary { cursor: pointer; }
+    details ul { margin: 8px 0 0; padding-left: 18px; }
+
+    .number { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; font-size: 15px;
+              line-height: 1; font-weight: 800; color: var(--sign); background: var(--paint); }
+    .pin { width: max-content; min-width: 28px; padding: 5px 7px 3px; transform: translate(-50%, -50%);
+           border-radius: 7px; border: 2px solid var(--paint); font: 800 14px/1.1 var(--aic-font); text-align: center;
+           color: var(--paint); background: var(--sign); box-shadow: 0 1px 5px rgb(0 0 0 / .45); }
+    .pin.end { color: var(--asphalt); background: var(--paint); border-color: var(--asphalt); }
+
+    @media (max-width: 900px) {
+      main { display: block; height: auto; }
+      .ask { height: 88dvh; padding-top: 18px; }
+      .trip { display: grid; }
+      .sign { position: static; width: auto; max-height: none; margin: 16px; }
+      #map { position: relative; height: 62dvh; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <section class="ask">
+    <h1>Where should I fuel?</h1>
+    <p class="lead">Name a start and a finish in the lower 48 states. The chat finds the cheapest fuel stops for a truck and draws them on the map.</p>
+    <aiconnect-chat variant="inline" heading="Fuel planner" credit
+      intro="Where are you driving?" placeholder="Chicago to Houston"
+      system="{{ chat.system }}" suggestions="{{ chat.suggestions }}" tool-labels="{{ chat.tool_labels }}">
+      <p>The chat is loading.</p>
+    </aiconnect-chat>
+    <p class="small">The truck stops and prices are made up for this demo. The towns and roads are real. The same planner is open as an <a href="{% url 'swagger-ui' %}">API</a>.</p>
+  </section>
+  <section class="trip" aria-label="Map">
+    <div id="map"></div>
+    <section class="sign" id="sign" aria-label="Fuel stops" hidden><div class="face" id="face"></div></section>
+  </section>
+</main>
+
+{% if plan %}{{ plan.result|json_script:"plan-data" }}{% endif %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>{% include "planner/trip.js" %}</script>
+</body>
+</html>
