@@ -1,0 +1,8 @@
+[
+  {"tool": "plan_fuel_stops", "args": {"start": "Chicago, IL", "finish": "Houston, TX"}, "expect": "results"},
+  {"tool": "plan_fuel_stops", "args": {"start": "Chicago, IL", "finish": "Houston, TX", "start_fuel_pct": 50, "stop_penalty_usd": 0}, "expect": "results"},
+  {"tool": "plan_fuel_stops", "args": {"start": "Toronto, ON", "finish": "Houston, TX"}, "expect": "error"},
+  {"tool": "plan_fuel_stops", "args": {"start": "Chicago, IL", "finish": "Houston, TX", "start_fuel_pct": 900}, "expect": "error"},
+  {"tool": "search_fuel_stations", "args": {"near": "Amarillo, TX"}, "expect": "results"},
+  {"tool": "search_fuel_stations", "args": {"near": "Nowhereville, TX"}, "expect": "error"}
+]
