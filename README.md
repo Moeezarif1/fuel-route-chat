@@ -2,6 +2,8 @@
 
 Ask for a truck trip in plain words and see the cheapest fuel stops on a map.
 
+**Live demo: https://fuel-route-chat-production.up.railway.app**
+
 The chat answers on the visitor's own AI account through [AI Connect](https://github.com/tensorpass/aiconnect), so the site pays nothing per answer and holds no AI key. The server is Django. There is no Node server and no build step.
 
 The truck stops and their prices are sample data, made up for this demo. The towns, the roads and the fuel math are real.
@@ -83,14 +85,24 @@ node aiconnect/integrations/claude-code/skills/aiconnect-mcp-tools/scripts/mcp-c
 
 ## Put it online
 
-`render.yaml` sets the site up on [Render](https://render.com): choose New, then Blueprint, then this repository. Leave `TENSORPASS_SITE_KEY` empty the first time. Once the site has its address, create the key for that domain, set it in the service's environment and deploy again.
+The `Dockerfile` builds the whole site, data included, so any host that runs a container will do. The live demo runs on [Railway](https://railway.com). Set these variables:
+
+| Variable | Value |
+|---|---|
+| `DJANGO_SECRET_KEY` | A long random string |
+| `DJANGO_ALLOWED_HOSTS` | The site's domain. On Railway, `${{RAILWAY_PUBLIC_DOMAIN}}` fills it in |
+| `PORT` | The port the host sends visitors to |
+| `USE_X_FORWARDED_PROTO` | `true` when the host ends TLS in front of the app, so links start with https |
+| `WEB_CONCURRENCY` | `1` on a small host. Each worker takes about 170 MB |
+| `API_RATE_LIMIT` | `240/min`, for example. Behind a host's proxy, all visitors share this limit |
+| `TENSORPASS_SITE_KEY` | The key for the site's domain. Create it once the site has its address, then deploy again |
 
 ## Limits
 
 * The truck stops and prices are made up. [docs/planner.md](docs/planner.md#the-data) says how to load real ones.
 * The truck has a range of 500 miles and drives 10 miles per gallon.
 * Roads come from the public OSRM server, which promises no uptime.
-* On a free host the database is rebuilt at each restart, so older map links stop working.
+* The database is part of the container, so a new deploy breaks older map links.
 
 ## Credits
 
